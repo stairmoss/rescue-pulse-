@@ -1,0 +1,21 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "i2c_bus.c"
+        "max3010x.c"
+        "mpu6050.c"
+        "motor_driver.c"
+        "sim800l.c"
+        "wifi_manager.c"
+    INCLUDE_DIRS "."
+    REQUIRES
+        driver
+        esp_wifi
+        esp_event
+        esp_netif
+        esp_http_server
+        esp_http_client
+        nvs_flash
+        lwip
+        json
+)

@@ -1,0 +1,75 @@
+menu "ResuePlu Narcotic Monitor Configuration"
+
+    menu "Pin Assignments (ESP32-C3 SuperMini)"
+        config RESUEPLU_I2C_SCL_GPIO
+            int "I2C SCL GPIO"
+            default 8
+            help
+                Shared I2C SCL pin for MAX3010x and MPU6050.
+
+        config RESUEPLU_I2C_SDA_GPIO
+            int "I2C SDA GPIO"
+            default 9
+            help
+                Shared I2C SDA pin for MAX3010x and MPU6050.
+
+        config RESUEPLU_MOTOR_IN1_GPIO
+            int "Motor Driver IN1 GPIO"
+            default 0
+
+        config RESUEPLU_MOTOR_IN2_GPIO
+            int "Motor Driver IN2 GPIO"
+            default 1
+
+        config RESUEPLU_MOTOR_IN3_GPIO
+            int "Motor Driver IN3 GPIO"
+            default 2
+
+        config RESUEPLU_MOTOR_IN4_GPIO
+            int "Motor Driver IN4 GPIO"
+            default 3
+
+        config RESUEPLU_SIM800_RX_GPIO
+            int "SIM800L RX GPIO (ESP32 RX <- SIM800 TX)"
+            default 20
+
+        config RESUEPLU_SIM800_TX_GPIO
+            int "SIM800L TX GPIO (ESP32 TX -> SIM800 RX)"
+            default 21
+    endmenu
+
+    menu "Clinical & Motion Thresholds"
+        config RESUEPLU_HR_LOW_BPM
+            int "Low Heart Rate Threshold (BPM)"
+            default 50
+
+        config RESUEPLU_HR_HIGH_BPM
+            int "High Heart Rate Threshold (BPM)"
+            default 125
+
+        config RESUEPLU_SPO2_LOW_PCT
+            int "Low SpO2 Threshold (%)"
+            default 90
+
+        config RESUEPLU_MOTION_THRESHOLD_MG
+            int "Excessive Motion Delta Threshold (mg)"
+            default 1450
+            help
+                Acceleration delta above 1g (1000 mg) that triggers excessive motion alert.
+    endmenu
+
+    menu "WiFi Manager & Alerts"
+        config RESUEPLU_AP_SSID
+            string "Setup SoftAP SSID"
+            default "ResuePlu-Setup"
+
+        config RESUEPLU_EMERGENCY_PHONE
+            string "Default Emergency SMS Number"
+            default "+10000000000"
+
+        config RESUEPLU_UDP_DISCOVERY_PORT
+            int "UDP Discovery & Telemetry Port"
+            default 5555
+    endmenu
+
+endmenu
