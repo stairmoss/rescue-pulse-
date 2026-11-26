@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResuePlu — Narcotic Monitor System</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="vercel-triangle">▲</span>
+        <span class="brand-slash">/</span>
+        <span class="brand-name">resueplu</span>
+        <span class="badge badge-neutral">ESP32-C3 SuperMini</span>
+      </div>
+      <div class="topbar-actions">
+        <div id="espStatusPill" class="status-pill status-offline">
+          <span class="dot"></span>
+          <span id="espStatusText">Searching WiFi…</span>
+        </div>
+        <button id="btnDiscover" class="btn btn-secondary">Scan WiFi</button>
+        <button id="btnAudio" class="btn btn-primary">Alarm Sound: ON</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="alertBanner" class="alert-banner level-NORMAL">
+      <div class="alert-left">
+        <div class="alert-kicker">NARCOTIC OVERDOSE &amp; DISTRESS MONITOR</div>
+        <div class="alert-title-row">
+          <span id="riskLevelBadge" class="risk-pill">NORMAL</span>
+          <h1 id="alertReason">Vitals and motion within safe baseline</h1>
+        </div>
+      </div>
+      <div class="alert-right">
+        <div class="risk-score-box">
+          <span class="risk-score-label">RISK SCORE</span>
+          <span id="riskScoreVal" class="risk-score-num">0</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="sim-bar">
+      <span class="sim-label">Test Scenarios:</span>
+      <button class="btn btn-ghost" onclick="triggerSim('normal')">Normal Baseline</button>
+      <button class="btn btn-ghost" onclick="triggerSim('motion')">Excessive Motion</button>
+      <button class="btn btn-danger-outline" onclick="triggerSim('overdose')">Overdose Critical</button>
+    </section>
+
+    <section class="kpi-grid">
+      <article class="card">
+        <div class="card-header">
+          <span class="card-label">HEART RATE · MAX3010x (0x57)</span>
+          <span id="fingerBadge" class="mini-pill">No Finger</span>
+        </div>
+        <div class="kpi-value">
+          <span id="bpmVal">--</span>
+          <span class="kpi-unit">BPM</span>
+        </div>
+        <div class="card-foot">Safe Range: 50 – 125 BPM</div>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <span class="card-label">OXYGEN · SpO2</span>
+          <span id="hrSensorBadge" class="mini-pill">I2C --</span>
+        </div>
+        <div class="kpi-value">
+          <span id="spo2Val">--</span>
+          <span class="kpi-unit">%</span>
+        </div>
+        <div class="card-foot">Hypoxia Alert: &lt; 90%</div>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <span class="card-label">MOTION · MPU6050 (0x68)</span>
+          <span id="motionBadge" class="mini-pill">Calm</span>
+        </div>
+        <div class="kpi-value">
+          <span id="motionVal">0</span>
+          <span class="kpi-unit">mg</span>
+        </div>
+        <div class="card-foot">Excessive Threshold: &gt; 450 mg</div>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <span class="card-label">ACTUATORS · MOTOR &amp; SIM800L</span>
+          <span id="motorBadge" class="mini-pill">Idle</span>
+        </div>
+        <div class="actuator-controls">
+          <button class="btn btn-secondary btn-sm" onclick="controlMotor({pulse: 5})">Vibrate Pulse</button>
+          <button class="btn btn-ghost btn-sm" onclick="controlMotor({active: false})">Stop</button>
+          <button class="btn btn-danger-outline btn-sm" onclick="sendSms()">Send SMS</button>
+        </div>
+        <div id="sim800Status" class="card-foot">SIM800L (RX20/TX21): Checking…</div>
+      </article>
+    </section>
+
+    <section class="two-col">
+      <article class="card chart-card">
+        <div class="card-header">
+          <span class="card-label">REAL-TIME TELEMETRY STREAM</span>
+          <div class="legend">
+            <span class="leg-item"><i class="leg-dot bpm"></i>BPM</span>
+            <span class="leg-item"><i class="leg-dot motion"></i>Motion (mg/10)</span>
+          </div>
+        </div>
+        <svg id="telemetryChart" viewBox="0 0 600 180" preserveAspectRatio="none"></svg>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <span class="card-label">HARDWARE BUS &amp; PINOUT</span>
+          <span id="ipDisplay" class="mono-tag">0.0.0.0</span>
+        </div>
+        <ul class="pin-list">
+          <li><span>Shared I2C SCL / SDA</span><code>GPIO 8 / GPIO 9</code></li>
+          <li><span>MAX3010x Heart Rate</span><code>0x57 (Shared I2C)</code></li>
+          <li><span>MPU6050 Accel / Gyro</span><code>0x68 (Shared I2C)</code></li>
+          <li><span>Motor Driver IN1–IN4</span><code>GPIO 0, 1, 2, 3</code></li>
+          <li><span>SIM800L GSM RX / TX</span><code>GPIO 20 / GPIO 21</code></li>
+        </ul>
+      </article>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <span class="card-label">INCIDENT &amp; OVERDOSE ALERT LOG</span>
+        <span class="card-foot">Auto-recorded on WARNING / CRITICAL events</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time (UTC)</th>
+              <th>Level</th>
+              <th>BPM</th>
+              <th>SpO2</th>
+              <th>Motion</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody id="alertTableBody">
+            <tr><td colspan="6" class="empty-row">No alerts recorded yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
