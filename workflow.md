@@ -1,38 +1,44 @@
 # rescue-pulse — System Workflow & Decision Tree
 
-This document describes the real-time **Narcotic Overdose & Patient Distress Decision Tree** running across the ESP32-C3 SuperMini firmware (`firmware/`) and the Python Flask monitoring server (`server/`).
+This document describes the complete **Narcotic Overdose & Patient Distress Decision Tree** across the ESP32-C3 SuperMini firmware (`firmware/`) and the Python Flask monitoring dashboard (`server/`).
 
 ## Decision Tree Diagram
 
 ```mermaid
 flowchart TD
-    A["Start / 100ms Sensor Loop"] --> B["Shared I2C Bus (SCL=GPIO8, SDA=GPIO9)\nMutex-Locked Sequential Read"]
-    B --> C["MAX3010x (0x57)\nBPM, SpO2, Finger Detect"]
-    B --> D["MPU6050 (0x68)\nAccel X/Y/Z, Gyro X/Y/Z, Motion Delta"]
+    A["Boot ESP32-C3 SuperMini"] --> B["WiFi Manager\nLoad NVS or SoftAP 'ResuePlu-Setup' (192.168.4.1)"]
+    B --> C["UDP Discovery Responder (Port 5555)\nFlask Auto-Finds ESP32 IP"]
 
-    C --> E{"Finger Detected?"}
-    E -- "No" --> F["HR/SpO2 = 0 (Standby)\nEvaluate Motion Only"]
-    E -- "Yes" --> G{"Abnormal Vitals?\nBPM < 50 or BPM > 125\nor SpO2 < 90%"}
+    C --> D["100ms Sensor Polling Loop"]
+    D --> E["Shared I2C Bus (SCL=GPIO8, SDA=GPIO9)\nFreeRTOS Mutex + Bus Recovery"]
 
-    D --> H{"Excessive Motion?\nDelta > 450 mg or Gyro > 140 dps"}
-    F --> H
+    E --> F["MAX3010x (0x57)\nBPM, SpO2, IR Raw, RED Raw, Finger Detect"]
+    E --> G["MPU6050 (0x68/0x69)\nAccel X/Y/Z, Gyro X/Y/Z, Motion Delta"]
 
-    G -- "Yes (Overdose Risk)" --> I["Level: CRITICAL\nRisk Score >= 70"]
-    G -- "No" --> H
+    F --> H{"Finger Detected?"}
+    H -- "No" --> I["HR/SpO2 = 0 (Standby)\nEvaluate Motion Only"]
+    H -- "Yes" --> J{"Abnormal Vitals?\nBPM < 50 or BPM > 125\nor SpO2 < 90%"}
 
-    H -- "Yes" --> J["Level: WARNING\nExcessive Movement"]
-    H -- "No" --> K["Level: NORMAL\nBaseline Safe"]
+    G --> K{"Excessive Motion?\nDelta > 450 mg or Gyro > 140 dps"}
+    I --> K
 
-    I --> L["Motor Driver Vibrate Alert\n(GPIO 0, 1, 2, 3 - 6 to 8 pulses)"]
-    I --> M["SIM800L Auto-SMS (GPIO 20/21)\nSend Alert to Saved Emergency Number"]
-    I --> N["Flask Dashboard + Web Audio Siren\nCRITICAL Banner + Incident Log"]
+    J -- "Yes (Overdose Risk)" --> L["Level: CRITICAL\nRisk Score >= 70"]
+    J -- "No" --> K
 
-    J --> O["Motor Driver Vibrate Alert\n(GPIO 0, 1, 2, 3 - 4 pulses)"]
-    J --> P["Flask Dashboard + Web Audio Beep\nWARNING Banner + Incident Log"]
+    K -- "Yes" --> M["Level: WARNING\nExcessive Movement"]
+    K -- "No" --> N["Level: NORMAL\nBaseline Safe"]
 
-    K --> Q["Telemetry Stream Only\n(UDP 5555 + HTTP /api/telemetry)"]
+    L --> O["Motor Driver Vibrate (GPIO 0,1,2,3)\n6–8 Alert Pulses"]
+    L --> P["SIM800L Auto-SMS (RX=20, TX=21)\nSend Alert to Saved Phone (60s Cooldown)"]
+    L --> Q["Flask Dashboard + Web Audio Siren\nCRITICAL Banner + Raw Sensors + Log"]
+
+    M --> R["Motor Driver Vibrate (GPIO 0,1,2,3)\n4 Alert Pulses"]
+    M --> S["Flask Dashboard + Web Audio Beep\nWARNING Banner + Raw Sensors + Log"]
+
+    N --> T["Live Stream to Dashboard\nBPM, SpO2, IR/RED, Accel/Gyro, Motor, SIM800L"]
 ```
 
-## SMS Overdose Alert Flow
-1. Configure the destination **Emergency SMS Number** in the **rescue-pulse** dashboard (`Save Number` -> `POST /api/phone`) or via the ESP32 WiFi Manager portal (`http://192.168.4.1`).
-2. Whenever an overdose (`CRITICAL`) is detected—either on the ESP32 sensor task or by the Flask `overdose_engine.py`—the system automatically dispatches an SMS via **SIM800L** (`RX=GPIO20`, `TX=GPIO21`) to the saved number (with a 60-second cooldown to prevent SMS flooding).
+## Runtime Configuration & Overdose SMS Flow
+1. **Emergency Number Sync**: Saving a phone number in the **rescue-pulse** dashboard (`POST /api/phone`) updates Flask and pushes it to the ESP32 (`POST /api/config`), persisting it in NVS.
+2. **Automatic Overdose SMS**: When `CRITICAL` overdose risk is detected, both the ESP32 sensor task and Flask `overdose_engine.py` enforce a 60-second cooldown and dispatch an SMS via **SIM800L** (`RX=GPIO20`, `TX=GPIO21`) containing BPM, SpO2, and motion delta.
+3. **Full Sensor Visibility**: The dashboard (`server/templates/index.html`) displays live BPM, SpO2, IR/RED raw optical values, 3-axis Accelerometer (`g`), 3-axis Gyroscope (`°/s`), Motion Delta (`mg`), Motor Driver state, and SIM800L AT status.
