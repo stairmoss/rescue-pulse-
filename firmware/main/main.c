@@ -117,6 +117,10 @@ static esp_err_t http_post_sms(httpd_req_t *req)
     if (len > 0) {
         cJSON *json = cJSON_Parse(body);
         if (json) {
+            cJSON *phone = cJSON_GetObjectItem(json, "phone");
+            if (cJSON_IsString(phone) && strlen(phone->valuestring) > 3) {
+                sim800l_set_phone(phone->valuestring);
+            }
             cJSON *msg = cJSON_GetObjectItem(json, "message");
             if (cJSON_IsString(msg)) {
                 sms_err = sim800l_send_sms(msg->valuestring, true);
@@ -130,6 +134,30 @@ static esp_err_t http_post_sms(httpd_req_t *req)
     return ESP_OK;
 }
 
+static esp_err_t http_post_config(httpd_req_t *req)
+{
+    char body[256] = {0};
+    int len = httpd_req_recv(req, body, sizeof(body) - 1);
+    if (len > 0) {
+        cJSON *json = cJSON_Parse(body);
+        if (json) {
+            cJSON *phone = cJSON_GetObjectItem(json, "phone");
+            if (cJSON_IsString(phone) && strlen(phone->valuestring) > 3) {
+                sim800l_set_phone(phone->valuestring);
+                wifi_manager_config_t cfg;
+                wifi_manager_get_config(&cfg);
+                snprintf(cfg.emergency_phone, sizeof(cfg.emergency_phone), "%s", phone->valuestring);
+                wifi_manager_save_config(&cfg);
+            }
+            cJSON_Delete(json);
+        }
+    }
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_sendstr(req, "{\"ok\":true}");
+    return ESP_OK;
+}
+
 static void start_device_http_server(void)
 {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
@@ -139,9 +167,11 @@ static void start_device_http_server(void)
         httpd_uri_t u_tel = {.uri = "/api/telemetry", .method = HTTP_GET, .handler = http_get_telemetry};
         httpd_uri_t u_mot = {.uri = "/api/motor", .method = HTTP_POST, .handler = http_post_motor};
         httpd_uri_t u_sms = {.uri = "/api/sms", .method = HTTP_POST, .handler = http_post_sms};
+        httpd_uri_t u_cfg = {.uri = "/api/config", .method = HTTP_POST, .handler = http_post_config};
         httpd_register_uri_handler(server, &u_tel);
         httpd_register_uri_handler(server, &u_mot);
         httpd_register_uri_handler(server, &u_sms);
+        httpd_register_uri_handler(server, &u_cfg);
         ESP_LOGI(TAG, "Device REST API started on port 80");
     }
 }

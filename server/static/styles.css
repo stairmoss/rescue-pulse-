@@ -45,9 +45,8 @@ body {
 }
 
 .brand { display: flex; align-items: center; gap: 10px; }
-.vercel-triangle { font-size: 16px; }
-.brand-slash { color: var(--border-hover); }
-.brand-name { font-weight: 600; letter-spacing: -0.02em; }
+.brand-logo { flex-shrink: 0; display: block; filter: drop-shadow(0 0 6px rgba(16, 185, 129, 0.35)); }
+.brand-name { font-weight: 600; letter-spacing: -0.02em; font-size: 15px; }
 
 .badge {
   font-size: 11px;

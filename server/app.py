@@ -19,6 +19,9 @@ app = Flask(__name__)
 _state_lock = threading.Lock()
 _history: deque[dict[str, Any]] = deque(maxlen=60)
 _alerts: deque[dict[str, Any]] = deque(maxlen=30)
+_emergency_phone: str = "+10000000000"
+_last_auto_sms_ts: float = 0.0
+_last_sms_status: str = "Standby"
 _latest_telemetry: dict[str, Any] = {
     "device": "resueplu-esp32",
     "ip": None,
@@ -46,8 +49,24 @@ _latest_telemetry: dict[str, Any] = {
 _latest_assessment = evaluate_narcotic_risk(_latest_telemetry).to_dict()
 
 
+def _send_esp32_sms(message: str, phone: str) -> bool:
+    devices = discovery.get_devices()
+    target = next((d for d in devices if not d.get("stale") and d.get("ip") not in (None, "0.0.0.0")), None)
+    if not target:
+        return False
+    try:
+        r = requests.post(
+            f"http://{target['ip']}:{target.get('port', 80)}/api/sms",
+            json={"phone": phone, "message": message},
+            timeout=3.0,
+        )
+        return r.ok and bool(r.json().get("sent", False))
+    except requests.RequestException:
+        return False
+
+
 def _ingest_sample(payload: dict[str, Any], source: str = "esp32") -> dict[str, Any]:
-    global _latest_telemetry, _latest_assessment
+    global _latest_telemetry, _latest_assessment, _last_auto_sms_ts, _last_sms_status
     assessment = evaluate_narcotic_risk(payload)
     enriched = {
         **_latest_telemetry,
@@ -55,6 +74,9 @@ def _ingest_sample(payload: dict[str, Any], source: str = "esp32") -> dict[str, 
         "source": source,
         "received_at": datetime.now(timezone.utc).isoformat(),
     }
+
+    should_auto_sms = False
+    phone_copy = _emergency_phone
 
     with _state_lock:
         _latest_telemetry = enriched
@@ -75,6 +97,23 @@ def _ingest_sample(payload: dict[str, Any], source: str = "esp32") -> dict[str, 
                 "motion_delta_mg": enriched.get("motion_delta_mg", 0),
                 "timestamp": assessment.timestamp,
             })
+        if assessment.level == "CRITICAL" and (time.time() - _last_auto_sms_ts) >= 60.0:
+            _last_auto_sms_ts = time.time()
+            should_auto_sms = True
+            phone_copy = _emergency_phone
+
+    if should_auto_sms:
+        sms_msg = (
+            f"RESCUE-PULSE OVERDOSE ALERT: HR={enriched.get('bpm', 0):.0f} BPM, "
+            f"SpO2={enriched.get('spo2', 0):.0f}%, Motion={enriched.get('motion_delta_mg', 0):.0f}mg. "
+            f"Check patient immediately!"
+        )
+        sent = _send_esp32_sms(sms_msg, phone_copy)
+        with _state_lock:
+            _last_sms_status = (
+                f"Auto-SMS sent to {phone_copy}" if sent
+                else f"Overdose SMS queued for {phone_copy} (ESP32 offline)"
+            )
 
     return {"telemetry": enriched, "assessment": _latest_assessment}
 
@@ -114,7 +153,38 @@ def api_status():
             "history": list(_history),
             "alerts": list(_alerts),
             "devices": discovery.get_devices(),
+            "emergency_phone": _emergency_phone,
+            "sms_status": _last_sms_status,
         })
+
+
+@app.route("/api/phone", methods=["POST"])
+def api_phone():
+    global _emergency_phone, _last_sms_status
+    body = request.get_json(silent=True) or {}
+    phone = str(body.get("phone", "")).strip()
+    if len(phone) < 4:
+        return jsonify({"ok": False, "error": "Invalid phone number"}), 400
+
+    with _state_lock:
+        _emergency_phone = phone
+        _last_sms_status = f"Saved number: {phone}"
+
+    devices = discovery.get_devices()
+    target = next((d for d in devices if not d.get("stale") and d.get("ip") not in (None, "0.0.0.0")), None)
+    synced = False
+    if target:
+        try:
+            r = requests.post(
+                f"http://{target['ip']}:{target.get('port', 80)}/api/config",
+                json={"phone": phone},
+                timeout=1.5,
+            )
+            synced = r.ok
+        except requests.RequestException:
+            synced = False
+
+    return jsonify({"ok": True, "emergency_phone": phone, "synced_to_esp32": synced})
 
 
 @app.route("/api/telemetry/ingest", methods=["POST"])
@@ -159,7 +229,9 @@ def api_motor():
 
 @app.route("/api/sms", methods=["POST"])
 def api_sms():
+    global _last_sms_status
     body = request.get_json(silent=True) or {}
+    phone = str(body.get("phone") or _emergency_phone).strip()
     devices = discovery.get_devices()
     target = next((d for d in devices if not d.get("stale") and d.get("ip") not in (None, "0.0.0.0")), None)
     if not target:
@@ -168,10 +240,15 @@ def api_sms():
     try:
         r = requests.post(
             f"http://{target['ip']}:{target.get('port', 80)}/api/sms",
-            json={"message": body.get("message", "RESUEPLU MANUAL ALERT: Check patient immediately!")},
+            json={
+                "phone": phone,
+                "message": body.get("message", "RESCUE-PULSE MANUAL ALERT: Check patient immediately!"),
+            },
             timeout=3.0,
         )
-        return jsonify({"ok": r.ok, "response": r.json() if r.ok else {}})
+        with _state_lock:
+            _last_sms_status = f"Manual SMS sent to {phone}" if r.ok else "SMS send failed"
+        return jsonify({"ok": r.ok, "phone": phone, "response": r.json() if r.ok else {}})
     except requests.RequestException as exc:
         return jsonify({"ok": False, "error": str(exc)}), 502
 

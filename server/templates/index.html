@@ -3,16 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ResuePlu — Narcotic Monitor System</title>
+  <title>rescue-pulse — Narcotic Monitor System</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
 </head>
 <body>
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
-        <span class="vercel-triangle">▲</span>
-        <span class="brand-slash">/</span>
-        <span class="brand-name">resueplu</span>
+        <svg class="brand-logo" width="24" height="24" viewBox="0 0 24 24" fill="none" aria-label="rescue-pulse logo">
+          <rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="#0f172a" stroke="#10b981" stroke-width="1.5" />
+          <path d="M4.5 12.5H8L10 7.5L13.5 16.5L15.5 11.5L17 12.5H19.5" stroke="#10b981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span class="brand-name">rescue-pulse</span>
         <span class="badge badge-neutral">ESP32-C3 SuperMini</span>
       </div>
       <div class="topbar-actions">
@@ -97,6 +99,10 @@
           <button class="btn btn-ghost btn-sm" onclick="controlMotor({active: false})">Stop</button>
           <button class="btn btn-danger-outline btn-sm" onclick="sendSms()">Send SMS</button>
         </div>
+        <div class="actuator-controls" style="margin-top:8px;">
+          <input id="emergencyPhoneInput" type="text" placeholder="+15551234567" style="flex:1;min-width:130px;padding:6px 8px;border-radius:6px;border:1px solid #262626;background:#0a0a0a;color:#ededed;font-size:12px;" />
+          <button class="btn btn-secondary btn-sm" onclick="savePhone()">Save Number</button>
+        </div>
         <div id="sim800Status" class="card-foot">SIM800L (RX20/TX21): Checking…</div>
       </article>
     </section>
@@ -115,15 +121,15 @@
 
       <article class="card">
         <div class="card-header">
-          <span class="card-label">HARDWARE BUS &amp; PINOUT</span>
+          <span class="card-label">HARDWARE BUS &amp; RAW SENSORS</span>
           <span id="ipDisplay" class="mono-tag">0.0.0.0</span>
         </div>
         <ul class="pin-list">
-          <li><span>Shared I2C SCL / SDA</span><code>GPIO 8 / GPIO 9</code></li>
-          <li><span>MAX3010x Heart Rate</span><code>0x57 (Shared I2C)</code></li>
-          <li><span>MPU6050 Accel / Gyro</span><code>0x68 (Shared I2C)</code></li>
-          <li><span>Motor Driver IN1–IN4</span><code>GPIO 0, 1, 2, 3</code></li>
-          <li><span>SIM800L GSM RX / TX</span><code>GPIO 20 / GPIO 21</code></li>
+          <li><span>MAX3010x (0x57 · GPIO 8/9)</span><code id="rawOptical">IR: 0 · RED: 0</code></li>
+          <li><span>MPU6050 Accel (0x68 · GPIO 8/9)</span><code id="rawAccel">X: 0.00 · Y: 0.00 · Z: 1.00 g</code></li>
+          <li><span>MPU6050 Gyro (0x68 · GPIO 8/9)</span><code id="rawGyro">X: 0.0 · Y: 0.0 · Z: 0.0 °/s</code></li>
+          <li><span>Motor Driver IN1–IN4</span><code id="rawMotor">GPIO 0,1,2,3 · Idle</code></li>
+          <li><span>SIM800L GSM RX / TX</span><code id="rawSim">GPIO 20 / 21 · Standby</code></li>
         </ul>
       </article>
     </section>

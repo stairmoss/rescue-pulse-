@@ -67,14 +67,36 @@ async function controlMotor(payload) {
   pollStatus();
 }
 
+async function savePhone() {
+  const input = document.getElementById("emergencyPhoneInput");
+  const phone = (input.value || "").trim();
+  if (phone.length < 4) {
+    alert("Enter a valid phone number (e.g. +15551234567)");
+    return;
+  }
+  const res = await fetch("/api/phone", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone }),
+  });
+  const data = await res.json();
+  if (data.ok) {
+    pollStatus();
+  }
+}
+
 async function sendSms() {
+  const phone = (document.getElementById("emergencyPhoneInput").value || "").trim();
   const res = await fetch("/api/sms", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ message: "RESUEPLU ALERT: Manual emergency SOS from dashboard!" }),
+    body: JSON.stringify({
+      phone: phone || undefined,
+      message: "RESCUE-PULSE ALERT: Manual emergency SOS from dashboard!",
+    }),
   });
   const data = await res.json();
-  alert(data.ok ? "SMS alert triggered on SIM800L." : `SMS failed: ${data.error || "ESP32 offline"}`);
+  alert(data.ok ? `SMS alert triggered to ${data.phone || "configured number"}.` : `SMS failed: ${data.error || "ESP32 offline"}`);
 }
 
 function renderChart(history) {
@@ -152,15 +174,33 @@ async function pollStatus() {
     hrBadge.className = `mini-pill ${t.max3010x_connected ? "ok" : ""}`;
 
     const motBadge = document.getElementById("motionBadge");
-    motBadge.textContent = t.excessive_motion ? "Excessive!" : "Calm";
-    motBadge.className = `mini-pill ${t.excessive_motion ? "crit" : "ok"}`;
+    motBadge.textContent = t.mpu6050_connected
+      ? (t.excessive_motion ? "0x68 · Excessive!" : "0x68 · Calm")
+      : "0x68 Offline";
+    motBadge.className = `mini-pill ${t.excessive_motion ? "crit" : (t.mpu6050_connected ? "ok" : "")}`;
+
+    document.getElementById("rawOptical").textContent =
+      `IR: ${t.ir_raw ?? 0} · RED: ${t.red_raw ?? 0}`;
+    document.getElementById("rawAccel").textContent =
+      `X: ${(t.accel_x_g ?? 0).toFixed(2)} · Y: ${(t.accel_y_g ?? 0).toFixed(2)} · Z: ${(t.accel_z_g ?? 1).toFixed(2)} g`;
+    document.getElementById("rawGyro").textContent =
+      `X: ${(t.gyro_x_dps ?? 0).toFixed(1)} · Y: ${(t.gyro_y_dps ?? 0).toFixed(1)} · Z: ${(t.gyro_z_dps ?? 0).toFixed(1)} °/s`;
+    document.getElementById("rawMotor").textContent =
+      `GPIO 0,1,2,3 · ${t.motor_active ? "VIBRATING" : "Idle"}`;
+    document.getElementById("rawSim").textContent =
+      `GPIO 20/21 · ${t.sim800_ready ? "AT Ready" : "Standby"}`;
 
     const motorBadge = document.getElementById("motorBadge");
     motorBadge.textContent = t.motor_active ? "Vibrating" : "Idle";
     motorBadge.className = `mini-pill ${t.motor_active ? "warn" : ""}`;
 
+    const phoneInput = document.getElementById("emergencyPhoneInput");
+    if (phoneInput && document.activeElement !== phoneInput && !phoneInput.value && data.emergency_phone) {
+      phoneInput.value = data.emergency_phone;
+    }
+
     document.getElementById("sim800Status").textContent =
-      `SIM800L (RX20/TX21): ${t.sim800_ready ? "Ready" : "Standby / No AT"}`;
+      `SIM800L (RX20/TX21): ${t.sim800_ready ? "Ready" : "Standby"} · ${data.sms_status || "Idle"}`;
 
     renderChart(data.history || []);
 
